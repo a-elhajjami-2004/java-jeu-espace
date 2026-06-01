@@ -28,7 +28,23 @@ public class SpaceProjectileComponent extends Component {
 
     @Override
     public void onUpdate(double tpf) {
-        // Le déplacement et la suppression hors-écran sont maintenant gérés directement
-        // dans SpaceGameApp.onUpdate() pour assurer un fonctionnement infaillible.
+        // Déplacement vertical
+        if (goingUp) {
+            // Projectile du joueur : monte vers le haut (Y diminue)
+            entity.translateY(-speed * tpf);
+            
+            // Suppression si sort du haut de l'écran
+            if (entity.getY() < -50) {
+                entity.removeFromWorld();
+            }
+        } else {
+            // Projectile ennemi : descend vers le bas (Y augmente)
+            entity.translateY(speed * tpf);
+            
+            // Suppression si sort du bas de l'écran
+            if (entity.getY() > FXGL.getAppHeight() + 50) {
+                entity.removeFromWorld();
+            }
+        }
     }
 }

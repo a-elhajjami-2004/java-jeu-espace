@@ -244,6 +244,30 @@ public class SpaceGameApp extends GameApplication {
     }
 
     // ════════════════════════════════════════════════════════════════════
+    //  UPDATE LOOP
+    // ════════════════════════════════════════════════════════════════════
+
+    @Override
+    protected void onUpdate(double tpf) {
+        // Vérifier si le niveau doit se terminer
+        checkLevelCompletion();
+    }
+
+    private void checkLevelCompletion() {
+        if (gameOver) return;
+        
+        // Compter les ennemis restants sur l'écran
+        int enemiesLeft = getGameWorld().getEntitiesByType(EntityType.ENEMY).size();
+        
+        // Le niveau se termine si :
+        // 1. Le joueur a tué assez d'ennemis OU
+        // 2. Il n'y a plus d'ennemis sur l'écran (ils sont tous sortis ou ont été tués)
+        if (killsInLevel >= killsRequired || enemiesLeft == 0) {
+            nextLevel();
+        }
+    }
+
+    // ════════════════════════════════════════════════════════════════════
     //  COLLISIONS
     // ════════════════════════════════════════════════════════════════════
 

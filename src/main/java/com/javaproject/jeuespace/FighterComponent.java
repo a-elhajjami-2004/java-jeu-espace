@@ -23,6 +23,7 @@ public class FighterComponent extends Component {
         int level = FXGL.geti("level");
         speedY       = 100 + level * 40;   // niv1=140, niv2=180, niv3=220, niv4=260 px/s
         shootInterval = Math.max(0.6, 1.5 - level * 0.2); // niv1=1.3s, niv4=0.7s
+        shootCooldown = Math.random() * shootInterval; // Tirs désynchronisés
     }
 
     @Override
@@ -43,10 +44,9 @@ public class FighterComponent extends Component {
         if (entity.getX() < 0) { entity.setX(0); speedX = Math.abs(speedX); }
         if (entity.getRightX() > FXGL.getAppWidth()) { entity.setX(FXGL.getAppWidth() - entity.getWidth()); speedX = -Math.abs(speedX); }
 
-        // Sortie par le bas
+        // Sortie par le bas -> supprimer l'entité pour permettre la fin du niveau
         if (entity.getY() > FXGL.getAppHeight() + 10) {
             entity.removeFromWorld();
-            return;
         }
 
         // Tir
