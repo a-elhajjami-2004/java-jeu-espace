@@ -20,9 +20,12 @@ import java.io.InputStream;
 import static com.almasb.fxgl.dsl.FXGL.*;
 
 /**
- * Menu principal Cyberpunk affichant directement le choix de niveau à l'ouverture.
+ * Menu principal Cyberpunk avec transition entre l'accueil et la sélection de niveau.
  */
 public class SpaceMainMenu extends FXGLMenu {
+
+    private final VBox mainMenuBox;
+    private final VBox levelMenuBox;
 
     public SpaceMainMenu() {
         super(MenuType.MAIN_MENU);
@@ -31,32 +34,28 @@ public class SpaceMainMenu extends FXGLMenu {
         Font buttonFont = loadFont(20);
         Font subFont    = loadFont(16);
 
-        // ── Titre ──
-        Text title = new Text("JEU DE L'ESPACE");
-        title.setFont(titleFont != null ? titleFont : Font.font("Arial", javafx.scene.text.FontWeight.BOLD, 36));
-        title.setFill(Color.WHITE);
-        title.setEffect(new Glow(0.95));
+        // ════════════════════════════════════════════════════════════════════
+        //  1. ÉCRAN D'ACCUEIL (MAIN MENU)
+        // ════════════════════════════════════════════════════════════════════
+        Text mainTitle = new Text("JEU DE L'ESPACE");
+        mainTitle.setFont(titleFont != null ? titleFont : Font.font("Arial", javafx.scene.text.FontWeight.BOLD, 36));
+        mainTitle.setFill(Color.WHITE);
+        mainTitle.setEffect(new Glow(0.95));
 
-        Text subtitle = new Text("SÉLECTIONNEZ VOTRE NIVEAU DE DIFFICULTÉ");
-        subtitle.setFont(subFont != null ? subFont : Font.font("Arial", javafx.scene.text.FontWeight.BOLD, 14));
-        subtitle.setFill(Color.web("#00d4ff"));
-        subtitle.setEffect(new Glow(0.6));
+        Text mainSubtitle = new Text("FXGL EDITION");
+        mainSubtitle.setFont(subFont != null ? subFont : Font.font("Arial", javafx.scene.text.FontWeight.BOLD, 14));
+        mainSubtitle.setFill(Color.web("#00d4ff"));
+        mainSubtitle.setEffect(new Glow(0.6));
 
-        // ── Rangée des 4 Niveaux ──
-        HBox levelRow = new HBox(12);
-        levelRow.setAlignment(Pos.CENTER);
+        Button btnPlay = createButton("▶  Jouer", buttonFont, "#00ff88");
+        btnPlay.setPrefWidth(200);
+        btnPlay.setOnAction(e -> {
+            SoundManager.playSound("menu_click.wav");
+            showLevelMenu();
+        });
 
-        String[] labels = { "NIV 1\nFACILE", "NIV 2\nNORMAL", "NIV 3\nDIFFICILE", "NIV 4\nEXTRÊME" };
-        String[] colors = { "#00ff88", "#ffdd00", "#ff8800", "#ff3344" };
-
-        for (int i = 0; i < 4; i++) {
-            final int lvl = i + 1;
-            Button btn = createLevelButton(labels[i], buttonFont, colors[i], lvl);
-            levelRow.getChildren().add(btn);
-        }
-
-        // ── Boutons utilitaires bas ──
         Button btnCredits = createButton("★  Crédits", buttonFont, "#00d4ff");
+        btnCredits.setPrefWidth(200);
         btnCredits.setOnAction(e -> {
             SoundManager.playSound("menu_click.wav");
             FXGL.getDialogService().showMessageBox(
@@ -67,19 +66,49 @@ public class SpaceMainMenu extends FXGLMenu {
         });
 
         Button btnQuit = createButton("✕  Quitter", buttonFont, "#ff4466");
+        btnQuit.setPrefWidth(200);
         btnQuit.setOnAction(e -> {
             SoundManager.playSound("menu_click.wav");
             getGameController().exit();
         });
 
-        HBox utilRow = new HBox(30, btnCredits, btnQuit);
-        utilRow.setAlignment(Pos.CENTER);
+        mainMenuBox = new VBox(14, mainTitle, mainSubtitle, btnPlay, btnCredits, btnQuit);
+        mainMenuBox.setAlignment(Pos.CENTER);
+        mainMenuBox.setPadding(new Insets(20));
 
-        // ── Conteneur principal ──
-        VBox content = new VBox(16, title, subtitle, levelRow, utilRow);
-        content.setAlignment(Pos.CENTER);
-        content.setPadding(new Insets(20));
+        // ════════════════════════════════════════════════════════════════════
+        //  2. ÉCRAN DE SÉLECTION DES NIVEAUX
+        // ════════════════════════════════════════════════════════════════════
+        Text levelTitle = new Text("SÉLECTIONNER LA DIFFICULTÉ");
+        levelTitle.setFont(titleFont != null ? titleFont : Font.font("Arial", javafx.scene.text.FontWeight.BOLD, 30));
+        levelTitle.setFill(Color.WHITE);
+        levelTitle.setEffect(new Glow(0.95));
 
+        HBox levelRow = new HBox(12);
+        levelRow.setAlignment(Pos.CENTER);
+
+        String[] labels = { "NIV 1\nFACILE", "NIV 2\nNORMAL", "NIV 3\nDIFFICILE", "NIV 4\nEXTRÊME" };
+        String[] colors = { "#00ff88", "#ffdd00", "#ff8800", "#ff3344" };
+
+        for (int i = 0; i < 4; i++) {
+            final int lvl = i + 1;
+            Button btnLvl = createLevelButton(labels[i], buttonFont, colors[i], lvl);
+            levelRow.getChildren().add(btnLvl);
+        }
+
+        Button btnBack = createButton("◀  Retour", buttonFont, "#8899bb");
+        btnBack.setPrefWidth(160);
+        btnBack.setOnAction(e -> {
+            SoundManager.playSound("menu_click.wav");
+            showMainMenu();
+        });
+
+        levelMenuBox = new VBox(20, levelTitle, levelRow, btnBack);
+        levelMenuBox.setAlignment(Pos.CENTER);
+        levelMenuBox.setPadding(new Insets(20));
+        levelMenuBox.setVisible(false);
+
+        // ── Conteneur de Cartes ──
         javafx.scene.shape.Rectangle card = new javafx.scene.shape.Rectangle(540, 270);
         card.setArcWidth(24);
         card.setArcHeight(24);
@@ -88,12 +117,22 @@ public class SpaceMainMenu extends FXGLMenu {
         card.setStrokeWidth(1.5);
         card.setEffect(new DropShadow(22, Color.web("#00d4ff", 0.35)));
 
-        StackPane container = new StackPane(card, content);
+        StackPane container = new StackPane(card, mainMenuBox, levelMenuBox);
         container.setPrefSize(540, 270);
         container.setTranslateX(FXGL.getAppWidth() / 2.0 - 270);
         container.setTranslateY(FXGL.getAppHeight() / 2.0 - 135);
 
         getContentRoot().getChildren().add(container);
+    }
+
+    private void showLevelMenu() {
+        mainMenuBox.setVisible(false);
+        levelMenuBox.setVisible(true);
+    }
+
+    private void showMainMenu() {
+        levelMenuBox.setVisible(false);
+        mainMenuBox.setVisible(true);
     }
 
     private Button createLevelButton(String text, Font font, String hexColor, int level) {

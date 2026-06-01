@@ -12,32 +12,23 @@ public class SpaceProjectileComponent extends Component {
 
     private final double speed;
     private final boolean goingUp;
-    private boolean firstFrame = true;
 
     public SpaceProjectileComponent(double speed, boolean goingUp) {
         this.speed = speed;
         this.goingUp = goingUp;
     }
 
+    public double getSpeed() {
+        return speed;
+    }
+
+    public boolean isGoingUp() {
+        return goingUp;
+    }
+
     @Override
     public void onUpdate(double tpf) {
-        // Log de la première frame pour confirmer que onUpdate est appelé
-        if (firstFrame) {
-            firstFrame = false;
-            System.out.println("[Projectile] onUpdate démarré — goingUp=" + goingUp
-                + " speed=" + speed + " pos=(" + entity.getX() + "," + entity.getY() + ")");
-        }
-
-        if (goingUp) {
-            entity.translateY(-speed * tpf);
-        } else {
-            entity.translateY(speed * tpf);
-        }
-
-        // Suppression hors écran
-        double y = entity.getY();
-        if (y < -80 || y > FXGL.getAppHeight() + 80) {
-            entity.removeFromWorld();
-        }
+        // Le déplacement et la suppression hors-écran sont maintenant gérés directement
+        // dans SpaceGameApp.onUpdate() pour assurer un fonctionnement infaillible.
     }
 }

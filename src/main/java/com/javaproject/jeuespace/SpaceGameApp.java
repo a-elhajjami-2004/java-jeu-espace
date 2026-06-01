@@ -26,12 +26,11 @@ public class SpaceGameApp extends GameApplication {
 
     private Entity player;
 
-    // ── État du jeu ──
     public static int selectedLevel = 1;
     private javafx.scene.Node hpBar;
     private javafx.scene.shape.Rectangle hpInnerBar;
 
-    private int killsInLevel = 0;
+    private int killsInLevel  = 0;
     private int killsRequired = 10;
     private com.almasb.fxgl.time.TimerAction spawnTimerAction;
     private boolean gameOver = false;
@@ -48,49 +47,50 @@ public class SpaceGameApp extends GameApplication {
         settings.setVersion("1.0");
         settings.setMainMenuEnabled(true);
         settings.setSceneFactory(new SceneFactory() {
-            @Override
-            public FXGLMenu newMainMenu() {
-                return new SpaceMainMenu();
-            }
+            @Override public FXGLMenu newMainMenu() { return new SpaceMainMenu(); }
         });
     }
 
     // ════════════════════════════════════════════════════════════════════
     //  INPUT
+    //  Flèches/ZQSD → PlayerComponent.onUpdate() fait le déplacement réel.
+    //  ESPACE/F/Clic → tirer un laser.
     // ════════════════════════════════════════════════════════════════════
 
     @Override
     protected void initInput() {
-        // onKey() appelle le callback à chaque frame tant que la touche est enfoncée.
-        // Le déplacement réel se fait dans PlayerComponent.onUpdate() via dx/dy.
-        onKey(KeyCode.LEFT,  "Move Left",  () -> { if (player != null && player.isActive() && !gameOver) player.getComponent(PlayerComponent.class).moveLeft();  });
-        onKey(KeyCode.RIGHT, "Move Right", () -> { if (player != null && player.isActive() && !gameOver) player.getComponent(PlayerComponent.class).moveRight(); });
-        onKey(KeyCode.UP,    "Move Up",    () -> { if (player != null && player.isActive() && !gameOver) player.getComponent(PlayerComponent.class).moveUp();    });
-        onKey(KeyCode.DOWN,  "Move Down",  () -> { if (player != null && player.isActive() && !gameOver) player.getComponent(PlayerComponent.class).moveDown();  });
+        onKey(KeyCode.LEFT,  "Move Left",  () -> move(-1,  0));
+        onKey(KeyCode.RIGHT, "Move Right", () -> move( 1,  0));
+        onKey(KeyCode.UP,    "Move Up",    () -> move( 0, -1));
+        onKey(KeyCode.DOWN,  "Move Down",  () -> move( 0,  1));
+        onKey(KeyCode.Q,     "Move Left Q",  () -> move(-1,  0));
+        onKey(KeyCode.D,     "Move Right D", () -> move( 1,  0));
+        onKey(KeyCode.Z,     "Move Up Z",    () -> move( 0, -1));
+        onKey(KeyCode.S,     "Move Down S",  () -> move( 0,  1));
 
-        // ZQSD en alternative (layout AZERTY)
-        onKey(KeyCode.Q, "Move Left Q",  () -> { if (player != null && player.isActive() && !gameOver) player.getComponent(PlayerComponent.class).moveLeft();  });
-        onKey(KeyCode.D, "Move Right D", () -> { if (player != null && player.isActive() && !gameOver) player.getComponent(PlayerComponent.class).moveRight(); });
-        onKey(KeyCode.Z, "Move Up Z",    () -> { if (player != null && player.isActive() && !gameOver) player.getComponent(PlayerComponent.class).moveUp();    });
-        onKey(KeyCode.S, "Move Down S",  () -> { if (player != null && player.isActive() && !gameOver) player.getComponent(PlayerComponent.class).moveDown();  });
+        onKeyDown(KeyCode.SPACE, "Shoot Space", () -> firePlayerLaser());
+        onKeyDown(KeyCode.F,     "Shoot F",     () -> firePlayerLaser());
 
-        // Tir : ESPACE ou F
-        onKeyDown(KeyCode.SPACE, "Shoot", () -> {
-            if (player != null && player.isActive() && !gameOver) {
-                spawn("playerProjectile",
-                    player.getX() + player.getWidth() / 2.0 - 2,
-                    player.getY() - 5);
-                SoundManager.playSound("laser.wav");
-            }
-        });
-        onKeyDown(KeyCode.F, "Shoot F", () -> {
-            if (player != null && player.isActive() && !gameOver) {
-                spawn("playerProjectile",
-                    player.getX() + player.getWidth() / 2.0 - 2,
-                    player.getY() - 5);
-                SoundManager.playSound("laser.wav");
-            }
-        });
+        getInput().addAction(new com.almasb.fxgl.input.UserAction("Shoot Click") {
+            @Override protected void onActionBegin() { firePlayerLaser(); }
+        }, javafx.scene.input.MouseButton.PRIMARY);
+    }
+
+    private void move(int dx, int dy) {
+        if (player == null || !player.isActive() || gameOver) return;
+        PlayerComponent pc = player.getComponent(PlayerComponent.class);
+        if (dx < 0) pc.moveLeft();
+        else if (dx > 0) pc.moveRight();
+        if (dy < 0) pc.moveUp();
+        else if (dy > 0) pc.moveDown();
+    }
+
+    private void firePlayerLaser() {
+        if (player == null || !player.isActive() || gameOver) return;
+        spawn("playerProjectile",
+            player.getX() + player.getWidth() / 2.0 - 2,
+            player.getY() - 5);
+        SoundManager.playSound("laser.wav");
     }
 
     // ════════════════════════════════════════════════════════════════════
@@ -100,8 +100,8 @@ public class SpaceGameApp extends GameApplication {
     @Override
     protected void initGameVars(Map<String, Object> vars) {
         vars.put("score", 0);
-        vars.put("hp", 8);
-        vars.put("level", selectedLevel);   // Démarre au niveau sélectionné
+        vars.put("hp",    8);
+        vars.put("level", selectedLevel);
     }
 
     // ════════════════════════════════════════════════════════════════════
@@ -119,97 +119,22 @@ public class SpaceGameApp extends GameApplication {
 
         SoundManager.loopMusic("background_music.mp3");
 
-        killsInLevel = 0;
+        killsInLevel  = 0;
         killsRequired = killsForLevel(selectedLevel);
 
-        // Afficher la bannière du niveau sélectionné au démarrage, puis lancer le spawn
         showLevelBanner(selectedLevel, () -> startEnemySpawning());
     }
 
     // ════════════════════════════════════════════════════════════════════
-    //  SYSTÈME DE SPAWN CONTINU DES ENNEMIS
+    //  SPAWN ENNEMIS
     // ════════════════════════════════════════════════════════════════════
 
-    /**
-     * Kills nécessaires pour passer au niveau suivant.
-     * Niveau 1=10, Niveau 2=14, Niveau 3=18, Niveau 4=22
-     */
-    private int killsForLevel(int level) {
-        return 6 + level * 4;
-    }
-
-    /**
-     * Intervalle de spawn selon le niveau.
-     * Niveau 1=2.2s, Niveau 2=1.6s, Niveau 3=1.1s, Niveau 4=0.8s
-     */
-    private double spawnIntervalForLevel(int level) {
-        return Math.max(0.8, 2.5 - (level - 1) * 0.55);
-    }
-
-    /**
-     * Affiche une bannière "NIVEAU X" au centre de l'écran pendant 2 secondes,
-     * puis exécute le callback (démarrage du spawn).
-     */
-    private void showLevelBanner(int levelNum, Runnable onDone) {
-        SoundManager.playSound("level_start.wav");
-
-        // Fond semi-transparent
-        javafx.scene.shape.Rectangle overlay = new javafx.scene.shape.Rectangle(
-                getAppWidth(), 80, Color.web("#000000", 0.65));
-        overlay.setTranslateY(getAppHeight() / 2.0 - 40);
-        overlay.setMouseTransparent(true);
-
-        // Texte principal
-        Text bannerText = new Text("NIVEAU  " + levelNum);
-        bannerText.setFont(loadGameFont(52));
-        bannerText.setFill(Color.WHITE);
-        bannerText.setEffect(new Glow(1.0));
-        bannerText.setTranslateX(getAppWidth() / 2.0 - 110);
-        bannerText.setTranslateY(getAppHeight() / 2.0 + 18);
-        bannerText.setMouseTransparent(true);
-
-        // Sous-titre kills
-        Text subText = new Text("Objectif : " + killsForLevel(levelNum) + " ennemis à détruire");
-        subText.setFont(loadGameFont(18));
-        subText.setFill(Color.web("#aaccff"));
-        subText.setTranslateX(getAppWidth() / 2.0 - 120);
-        subText.setTranslateY(getAppHeight() / 2.0 + 38);
-        subText.setMouseTransparent(true);
-
-        addUINode(overlay);
-        addUINode(bannerText);
-        addUINode(subText);
-
-        // Disparaît après 2 secondes
-        getGameTimer().runOnceAfter(() -> {
-            javafx.animation.FadeTransition ft = new javafx.animation.FadeTransition(
-                    Duration.seconds(0.4), overlay);
-            ft.setToValue(0);
-            ft.setOnFinished(e -> {
-                removeUINode(overlay);
-                removeUINode(bannerText);
-                removeUINode(subText);
-                onDone.run();
-            });
-            javafx.animation.FadeTransition ft2 = new javafx.animation.FadeTransition(
-                    Duration.seconds(0.4), bannerText);
-            ft2.setToValue(0);
-            ft2.play();
-            javafx.animation.FadeTransition ft3 = new javafx.animation.FadeTransition(
-                    Duration.seconds(0.4), subText);
-            ft3.setToValue(0);
-            ft3.play();
-            ft.play();
-        }, Duration.seconds(2.0));
-    }
+    private int    killsForLevel(int level)         { return 6 + level * 4; }
+    private double spawnIntervalForLevel(int level) { return Math.max(0.8, 2.5 - (level - 1) * 0.55); }
 
     private void startEnemySpawning() {
-        if (spawnTimerAction != null) {
-            spawnTimerAction.expire();
-        }
-
+        if (spawnTimerAction != null) spawnTimerAction.expire();
         double interval = spawnIntervalForLevel(geti("level"));
-
         spawnTimerAction = getGameTimer().runAtInterval(() -> {
             if (!gameOver) spawnRandomEnemy();
         }, Duration.seconds(interval));
@@ -217,24 +142,70 @@ public class SpaceGameApp extends GameApplication {
 
     private void spawnRandomEnemy() {
         double x = 10 + Math.random() * (getAppWidth() - 70);
-        if (Math.random() < 0.65) {
-            spawn("fighter", x, -60);
-        } else {
-            spawn("bomber", x, -70);
-        }
+        if (Math.random() < 0.65) spawn("fighter", x, -60);
+        else                      spawn("bomber",  x, -70);
     }
 
     // ════════════════════════════════════════════════════════════════════
-    //  BACKGROUND ANIMÉ
+    //  BANNIÈRE DE NIVEAU
+    // ════════════════════════════════════════════════════════════════════
+
+    private void showLevelBanner(int levelNum, Runnable onDone) {
+        SoundManager.playSound("level_start.wav");
+
+        javafx.scene.shape.Rectangle overlay = new javafx.scene.shape.Rectangle(
+                getAppWidth(), 90, Color.web("#000000", 0.70));
+        overlay.setTranslateY(getAppHeight() / 2.0 - 45);
+        overlay.setMouseTransparent(true);
+
+        Text bannerText = new Text("NIVEAU  " + levelNum);
+        bannerText.setFont(loadGameFont(50));
+        bannerText.setFill(Color.WHITE);
+        bannerText.setEffect(new Glow(1.0));
+        bannerText.setTranslateX(getAppWidth() / 2.0 - 105);
+        bannerText.setTranslateY(getAppHeight() / 2.0 + 14);
+        bannerText.setMouseTransparent(true);
+
+        Text subText = new Text("Objectif : " + killsForLevel(levelNum) + " ennemis à détruire");
+        subText.setFont(loadGameFont(16));
+        subText.setFill(Color.web("#aaccff"));
+        subText.setTranslateX(getAppWidth() / 2.0 - 115);
+        subText.setTranslateY(getAppHeight() / 2.0 + 34);
+        subText.setMouseTransparent(true);
+
+        addUINode(overlay);
+        addUINode(bannerText);
+        addUINode(subText);
+
+        getGameTimer().runOnceAfter(() -> {
+            javafx.animation.FadeTransition f1 = fade(overlay,    0.4, 0);
+            javafx.animation.FadeTransition f2 = fade(bannerText, 0.4, 0);
+            javafx.animation.FadeTransition f3 = fade(subText,    0.4, 0);
+            f1.setOnFinished(e -> {
+                removeUINode(overlay);
+                removeUINode(bannerText);
+                removeUINode(subText);
+                onDone.run();
+            });
+            f1.play(); f2.play(); f3.play();
+        }, Duration.seconds(2.0));
+    }
+
+    private javafx.animation.FadeTransition fade(javafx.scene.Node node, double secs, double to) {
+        javafx.animation.FadeTransition ft = new javafx.animation.FadeTransition(Duration.seconds(secs), node);
+        ft.setToValue(to);
+        return ft;
+    }
+
+    // ════════════════════════════════════════════════════════════════════
+    //  BACKGROUND
     // ════════════════════════════════════════════════════════════════════
 
     private void initBackground() {
-        // Fond noir de base (toujours visible)
         javafx.scene.shape.Rectangle blackBg =
                 new javafx.scene.shape.Rectangle(getAppWidth(), getAppHeight(), Color.BLACK);
         entityBuilder().view(blackBg).at(0, 0).zIndex(-20).buildAndAttach();
 
-        // Layers animés (spritesheet 9 frames, 640×360 chacune)
         String[] names = {
             "assets/textures/background/Starry background  - Layer 01 - Void.png",
             "assets/textures/background/Starry background  - Layer 02 - Stars.png",
@@ -246,14 +217,11 @@ public class SpaceGameApp extends GameApplication {
             try {
                 Image img = new Image(is);
                 if (img.isError()) continue;
-                AnimationChannel anim = new AnimationChannel(img, 9, 640, 360,
-                    Duration.seconds(1.0), 0, 8);
-                AnimatedTexture texture = new AnimatedTexture(anim);
-                texture.loop();
-                entityBuilder().view(texture).at(0, 0).zIndex(-10 + i).buildAndAttach();
-            } catch (Exception e) {
-                System.err.println("[BG] Erreur chargement : " + names[i]);
-            }
+                AnimationChannel anim = new AnimationChannel(img, 9, 640, 360, Duration.seconds(1.0), 0, 8);
+                AnimatedTexture tex = new AnimatedTexture(anim);
+                tex.loop();
+                entityBuilder().view(tex).at(0, 0).zIndex(-10 + i).buildAndAttach();
+            } catch (Exception ignored) {}
         }
     }
 
@@ -262,116 +230,72 @@ public class SpaceGameApp extends GameApplication {
         if (is != null) return is;
         is = getClass().getClassLoader().getResourceAsStream(path);
         if (is != null) return is;
-        is = ClassLoader.getSystemResourceAsStream(path);
-        if (is != null) return is;
-        is = getClass().getResourceAsStream("/" + path);
-        if (is != null) return is;
-        // Si le chemin commence par assets/ et n'a pas été trouvé, essayer sans
-        if (path.startsWith("assets/")) {
-            String sub = path.substring(7);
-            is = openStream(sub);
-            if (is != null) return is;
-        }
-        // Si le chemin ne commence pas par assets/, essayer d'ajouter assets/
-        if (!path.startsWith("assets/")) {
-            is = openStream("assets/" + path);
-            if (is != null) return is;
-        }
-        return null;
+        return getClass().getResourceAsStream("/" + path);
     }
 
-    /** Charge la police Jersey10 avec double chemin + fallback Arial. */
     private Font loadGameFont(double size) {
-        String[] paths = {
-            "assets/fonts/Jersey10-Regular.ttf",
-            "assets/ui/fonts/Jersey10-Regular.ttf"
-        };
-        for (String path : paths) {
-            InputStream is = openStream(path);
-            if (is != null) {
-                Font f = Font.loadFont(is, size);
-                if (f != null) return f;
-            }
+        for (String p : new String[]{"assets/fonts/Jersey10-Regular.ttf","assets/ui/fonts/Jersey10-Regular.ttf"}) {
+            InputStream is = openStream(p);
+            if (is != null) { Font f = Font.loadFont(is, size); if (f != null) return f; }
         }
         return Font.font("Arial", size);
     }
 
     // ════════════════════════════════════════════════════════════════════
-    //  COLLISIONS & GAMEPLAY
+    //  COLLISIONS
     // ════════════════════════════════════════════════════════════════════
 
     @Override
     protected void initPhysics() {
 
-        // ── Laser joueur → Ennemi ──
+        // Laser joueur → Ennemi
         onCollisionBegin(EntityType.PLAYER_PROJECTILE, EntityType.ENEMY, (proj, enemy) -> {
             if (!proj.isActive() || !enemy.isActive()) return;
-
             Point2D pos = enemy.getCenter();
             proj.removeFromWorld();
 
             HealthComponent hp = enemy.getComponent(HealthComponent.class);
             hp.takeDamage(1);
-
-            // Petit impact visuel à chaque touche
             VisualEffects.sparks(pos.getX(), pos.getY());
 
             if (hp.isDead()) {
                 enemy.removeFromWorld();
                 inc("score", 100);
                 killsInLevel++;
-
-                // Grosse explosion + texte flottant
                 VisualEffects.explosion(pos.getX(), pos.getY());
                 VisualEffects.scorePopup("+100", pos);
-
-                // Passer au niveau suivant ?
-                if (killsInLevel >= killsRequired) {
-                    nextLevel();
-                }
+                if (killsInLevel >= killsRequired) nextLevel();
             }
         });
 
-        // ── Tir ennemi → Joueur ──
+        // Tir ennemi → Joueur
         onCollisionBegin(EntityType.ENEMY_PROJECTILE, EntityType.PLAYER, (proj, playerEnt) -> {
             if (!proj.isActive() || !playerEnt.isActive() || gameOver) return;
-
             Point2D pos = proj.getCenter();
             proj.removeFromWorld();
-
             inc("hp", -1);
             VisualEffects.sparks(pos.getX(), pos.getY());
             VisualEffects.playerHit(hpBar);
-
-            if (geti("hp") <= 0) {
-                triggerGameOver();
-            }
+            if (geti("hp") <= 0) triggerGameOver();
         });
 
-        // ── Ennemi touche directement le joueur (collision corps-à-corps) ──
+        // Ennemi touche le joueur directement
         onCollisionBegin(EntityType.ENEMY, EntityType.PLAYER, (enemy, playerEnt) -> {
             if (!enemy.isActive() || !playerEnt.isActive() || gameOver) return;
-
             Point2D pos = enemy.getCenter();
             enemy.removeFromWorld();
-            inc("hp", -2); // Double dégât au contact
-
+            inc("hp", -2);
             VisualEffects.explosion(pos.getX(), pos.getY());
             VisualEffects.playerHit(hpBar);
-
-            if (geti("hp") <= 0) {
-                triggerGameOver();
-            }
+            if (geti("hp") <= 0) triggerGameOver();
         });
 
-        // ── Laser joueur intercepte tir ennemi ──
+        // Laser joueur intercepte tir ennemi
         onCollisionBegin(EntityType.PLAYER_PROJECTILE, EntityType.ENEMY_PROJECTILE, (proj, enemyProj) -> {
             if (!proj.isActive() || !enemyProj.isActive()) return;
-
             Point2D pos = enemyProj.getCenter();
             proj.removeFromWorld();
             enemyProj.removeFromWorld();
-
             VisualEffects.sparks(pos.getX(), pos.getY());
         });
     }
@@ -383,28 +307,15 @@ public class SpaceGameApp extends GameApplication {
     private void triggerGameOver() {
         if (gameOver) return;
         gameOver = true;
-
         if (spawnTimerAction != null) spawnTimerAction.expire();
-
         if (player != null && player.isActive())
             VisualEffects.explosion(player.getCenter().getX(), player.getCenter().getY());
-
         SoundManager.stopMusic();
         SoundManager.playSound("game_over.wav");
-
-        // Supprimer tous les ennemis et projectiles
-        getGameWorld().getEntitiesByType(
-            EntityType.ENEMY, EntityType.PLAYER_PROJECTILE, EntityType.ENEMY_PROJECTILE
-        ).forEach(e -> { if (e.isActive()) e.removeFromWorld(); });
-
+        getGameWorld().getEntitiesByType(EntityType.ENEMY, EntityType.PLAYER_PROJECTILE, EntityType.ENEMY_PROJECTILE)
+                .forEach(e -> { if (e.isActive()) e.removeFromWorld(); });
         getGameTimer().runOnceAfter(() ->
-            showMessage(
-                "╔══════════════════════╗\n" +
-                "║      GAME OVER       ║\n" +
-                "╠══════════════════════╣\n" +
-                "║  Score : " + String.format("%06d", geti("score")) + "      ║\n" +
-                "║  Niveau atteint : " + geti("level") + "   ║\n" +
-                "╚══════════════════════╝",
+            showMessage("GAME OVER\n\nScore : " + geti("score") + "\nNiveau : " + geti("level"),
                 () -> getGameController().gotoMainMenu()),
         Duration.seconds(1.2));
     }
@@ -412,22 +323,11 @@ public class SpaceGameApp extends GameApplication {
     private void triggerVictory() {
         if (gameOver) return;
         gameOver = true;
-
         if (spawnTimerAction != null) spawnTimerAction.expire();
-
         SoundManager.stopMusic();
         SoundManager.playSound("level_start.wav");
-
         getGameTimer().runOnceAfter(() ->
-            showMessage(
-                "╔══════════════════════╗\n" +
-                "║   FÉLICITATIONS !    ║\n" +
-                "║  Invasion repoussée  ║\n" +
-                "╠══════════════════════╣\n" +
-                "║  Score : " + String.format("%06d", geti("score")) + "      ║\n" +
-                "║  Tous les niveaux    ║\n" +
-                "║  complétés !         ║\n" +
-                "╚══════════════════════╝",
+            showMessage("FÉLICITATIONS !\n\nInvasion repoussée !\nScore final : " + geti("score"),
                 () -> getGameController().gotoMainMenu()),
         Duration.seconds(0.5));
     }
@@ -436,133 +336,93 @@ public class SpaceGameApp extends GameApplication {
         if (gameOver) return;
         if (spawnTimerAction != null) spawnTimerAction.expire();
 
-        int nextLevelNum = geti("level") + 1;
+        int next = geti("level") + 1;
+        if (next > 4) { triggerVictory(); return; }
 
-        if (nextLevelNum > 4) {
-            triggerVictory();
-            return;
-        }
+        set("level", next);
+        killsInLevel  = 0;
+        killsRequired = killsForLevel(next);
 
-        set("level", nextLevelNum);
-        killsInLevel = 0;
-        killsRequired = killsForLevel(nextLevelNum);
+        getGameWorld().getEntitiesByType(EntityType.ENEMY, EntityType.PLAYER_PROJECTILE, EntityType.ENEMY_PROJECTILE)
+                .forEach(e -> { if (e.isActive()) e.removeFromWorld(); });
 
-        // Nettoyer l'écran
-        getGameWorld().getEntitiesByType(
-            EntityType.ENEMY, EntityType.PLAYER_PROJECTILE, EntityType.ENEMY_PROJECTILE
-        ).forEach(e -> { if (e.isActive()) e.removeFromWorld(); });
-
-        // Replacer le joueur
         if (player != null && player.isActive())
             player.setPosition(getAppWidth() / 2.0 - 24, getAppHeight() - 60);
 
-        // Afficher la bannière puis relancer le spawn
-        showLevelBanner(nextLevelNum, () -> startEnemySpawning());
+        showLevelBanner(next, () -> startEnemySpawning());
     }
 
     // ════════════════════════════════════════════════════════════════════
-    //  HUD CYBERPUNK
+    //  HUD
     // ════════════════════════════════════════════════════════════════════
 
     @Override
     protected void initUI() {
-        javafx.scene.layout.Pane hudContainer = new javafx.scene.layout.Pane();
-        hudContainer.setPrefSize(getAppWidth(), 50);
+        javafx.scene.layout.Pane hud = new javafx.scene.layout.Pane();
+        hud.setPrefSize(getAppWidth(), 45);
 
-        // Barre de fond semi-transparente
         javafx.scene.shape.Rectangle bg = new javafx.scene.shape.Rectangle(getAppWidth(), 45);
         bg.setFill(Color.web("#060a16", 0.75));
         bg.setStroke(Color.web("#00d4ff", 0.3));
         bg.setStrokeWidth(1);
         bg.setEffect(new DropShadow(6, Color.web("#00d4ff", 0.25)));
 
-        // Label HP
         Text hpLabel = new Text("HULL");
-        Font hpFont = loadGameFont(16);
-        hpLabel.setFont(hpFont);
+        hpLabel.setFont(loadGameFont(14));
         hpLabel.setFill(Color.web("#00d4ff"));
-        hpLabel.setTranslateX(12);
-        hpLabel.setTranslateY(18);
+        hpLabel.setTranslateX(10); hpLabel.setTranslateY(17);
         hpLabel.setEffect(new Glow(0.6));
 
-        // Barre HP extérieure
-        javafx.scene.shape.Rectangle hpOuterBar = new javafx.scene.shape.Rectangle(120, 10);
-        hpOuterBar.setFill(Color.web("#101524", 0.8));
-        hpOuterBar.setStroke(Color.web("#00d4ff", 0.2));
-        hpOuterBar.setStrokeWidth(1);
-        hpOuterBar.setTranslateX(50);
-        hpOuterBar.setTranslateY(24);
+        javafx.scene.shape.Rectangle hpOuter = new javafx.scene.shape.Rectangle(120, 10);
+        hpOuter.setFill(Color.web("#101524", 0.8));
+        hpOuter.setStroke(Color.web("#00d4ff", 0.2));
+        hpOuter.setTranslateX(48); hpOuter.setTranslateY(18);
 
-        // Barre HP intérieure
         hpInnerBar = new javafx.scene.shape.Rectangle(120, 10);
-        hpInnerBar.setTranslateX(50);
-        hpInnerBar.setTranslateY(24);
+        hpInnerBar.setTranslateX(48); hpInnerBar.setTranslateY(18);
 
         javafx.scene.paint.LinearGradient normalGrad = new javafx.scene.paint.LinearGradient(
             0, 0, 1, 0, true, javafx.scene.paint.CycleMethod.NO_CYCLE,
             new javafx.scene.paint.Stop(0, Color.web("#00f0ff")),
-            new javafx.scene.paint.Stop(1, Color.web("#0044ff"))
-        );
+            new javafx.scene.paint.Stop(1, Color.web("#0044ff")));
         hpInnerBar.setFill(normalGrad);
         hpInnerBar.setEffect(new DropShadow(8, Color.web("#00f0ff", 0.8)));
 
-        // Listener dynamique sur la barre de vie
-        getip("hp").addListener((obs, oldVal, newVal) -> {
-            double hpPercent = Math.max(0.0, Math.min(1.0, newVal.doubleValue() / 8.0));
-            hpInnerBar.setWidth(120 * hpPercent);
-            if (hpPercent < 0.3) {
-                hpInnerBar.setFill(Color.web("#ff2200"));
-                hpInnerBar.setEffect(new DropShadow(8, Color.web("#ff2200", 0.8)));
-            } else if (hpPercent < 0.6) {
-                hpInnerBar.setFill(Color.web("#ffaa00"));
-                hpInnerBar.setEffect(new DropShadow(8, Color.web("#ffaa00", 0.8)));
-            } else {
-                hpInnerBar.setFill(normalGrad);
-                hpInnerBar.setEffect(new DropShadow(8, Color.web("#00f0ff", 0.8)));
-            }
+        getip("hp").addListener((obs, o, n) -> {
+            double pct = Math.max(0, Math.min(1, n.doubleValue() / 8.0));
+            hpInnerBar.setWidth(120 * pct);
+            if      (pct < 0.3) { hpInnerBar.setFill(Color.web("#ff2200")); hpInnerBar.setEffect(new DropShadow(8, Color.web("#ff2200", 0.8))); }
+            else if (pct < 0.6) { hpInnerBar.setFill(Color.web("#ffaa00")); hpInnerBar.setEffect(new DropShadow(8, Color.web("#ffaa00", 0.8))); }
+            else                { hpInnerBar.setFill(normalGrad);            hpInnerBar.setEffect(new DropShadow(8, Color.web("#00f0ff", 0.8))); }
         });
-
         hpBar = hpInnerBar;
 
-        // Score
         Text scoreText = new Text();
-        Font scoreFont = loadGameFont(22);
-        scoreText.setFont(scoreFont);
+        scoreText.setFont(loadGameFont(20));
         scoreText.setFill(Color.web("#ffdd00"));
-        scoreText.setTranslateX(getAppWidth() - 260);
-        scoreText.setTranslateY(28);
+        scoreText.setTranslateX(getAppWidth() - 255); scoreText.setTranslateY(28);
         scoreText.setEffect(new Glow(0.6));
         scoreText.textProperty().bind(getip("score").asString("SCORE: %06d"));
 
-        // Level
         Text levelText = new Text();
-        Font levelFont = loadGameFont(22);
-        levelText.setFont(levelFont);
+        levelText.setFont(loadGameFont(20));
         levelText.setFill(Color.web("#00ff66"));
-        levelText.setTranslateX(getAppWidth() - 110);
-        levelText.setTranslateY(28);
+        levelText.setTranslateX(getAppWidth() - 105); levelText.setTranslateY(28);
         levelText.setEffect(new Glow(0.6));
         levelText.textProperty().bind(getip("level").asString("LVL: %d"));
 
-        // Kills restants
-        Text killsText = new Text();
-        killsText.setFont(loadGameFont(20));
-        killsText.setFill(Color.web("#ff6666"));
-        killsText.setTranslateX(getAppWidth() / 2.0 - 40);
-        killsText.setTranslateY(28);
+        Text killsText = new Text("KILLS: 0/" + killsRequired);
+        killsText.setFont(loadGameFont(18));
+        killsText.setFill(Color.web("#ff9966"));
+        killsText.setTranslateX(getAppWidth() / 2.0 - 45); killsText.setTranslateY(28);
         killsText.setEffect(new Glow(0.4));
+        getGameTimer().runAtInterval(() ->
+            killsText.setText("KILLS: " + killsInLevel + "/" + killsRequired),
+        Duration.seconds(0.1));
 
-        // Mettre à jour le compteur de kills via un timer
-        getGameTimer().runAtInterval(() -> {
-            int remaining = killsRequired - killsInLevel;
-            killsText.setText("KILLS: " + killsInLevel + "/" + killsRequired);
-        }, Duration.seconds(0.2));
-
-        hudContainer.getChildren().addAll(bg, hpLabel, hpOuterBar, hpInnerBar, scoreText, levelText, killsText);
-        addUINode(hudContainer);
+        hud.getChildren().addAll(bg, hpLabel, hpOuter, hpInnerBar, scoreText, levelText, killsText);
+        addUINode(hud);
     }
 
-    public static void main(String[] args) {
-        launch(args);
-    }
+    public static void main(String[] args) { launch(args); }
 }

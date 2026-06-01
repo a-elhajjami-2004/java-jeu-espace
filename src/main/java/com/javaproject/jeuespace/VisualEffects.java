@@ -20,7 +20,7 @@ public class VisualEffects {
     // ─── Explosion ennemi ─────────────────────────────────────────────
     public static void explosion(double x, double y) {
         SoundManager.playSound("explosion.wav");
-        getGameScene().getViewport().shake(5.0, 5.0);
+        getGameScene().getViewport().shake(3.0, 0.15);
 
         spawn("explosion", new Point2D(x - 18, y - 18));
         spawn("sparks",    new Point2D(x - 8,  y - 8));
