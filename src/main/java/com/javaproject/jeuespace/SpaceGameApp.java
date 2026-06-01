@@ -131,11 +131,11 @@ public class SpaceGameApp extends GameApplication {
 
     private int killsForLevel(int level) {
         switch (level) {
-            case 1:  return 5;
-            case 2:  return 5;
-            case 3:  return 8;
-            case 4:  return 12;
-            default: return 10;
+            case 1:  return 3;  // 3 fighters
+            case 2:  return 4;  // 2 fighters + 2 bombers
+            case 3:  return 6;  // 3 fighters + 3 bombers
+            case 4:  return 10; // 4 fighters + 4 bombers + 2 fighters finaux
+            default: return 5;
         }
     }
 
@@ -290,7 +290,7 @@ public class SpaceGameApp extends GameApplication {
                 killsInLevel++;
                 VisualEffects.explosion(pos.getX(), pos.getY());
                 VisualEffects.scorePopup("+100", pos);
-                if (killsInLevel >= killsRequired) nextLevel();
+                // La vérification de fin de niveau se fait maintenant dans onUpdate()
             }
         });
 
