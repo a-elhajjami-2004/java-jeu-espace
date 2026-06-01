@@ -122,28 +122,30 @@ public class SpaceGameApp extends GameApplication {
         killsInLevel  = 0;
         killsRequired = killsForLevel(selectedLevel);
 
-        showLevelBanner(selectedLevel, () -> startEnemySpawning());
+        showLevelBanner(selectedLevel, () -> startLevelSpawning(selectedLevel));
     }
 
     // ════════════════════════════════════════════════════════════════════
     //  SPAWN ENNEMIS
     // ════════════════════════════════════════════════════════════════════
 
-    private int    killsForLevel(int level)         { return 6 + level * 4; }
-    private double spawnIntervalForLevel(int level) { return Math.max(0.8, 2.5 - (level - 1) * 0.55); }
-
-    private void startEnemySpawning() {
-        if (spawnTimerAction != null) spawnTimerAction.expire();
-        double interval = spawnIntervalForLevel(geti("level"));
-        spawnTimerAction = getGameTimer().runAtInterval(() -> {
-            if (!gameOver) spawnRandomEnemy();
-        }, Duration.seconds(interval));
+    private int killsForLevel(int level) {
+        switch (level) {
+            case 1:  return 5;
+            case 2:  return 5;
+            case 3:  return 8;
+            case 4:  return 12;
+            default: return 10;
+        }
     }
 
-    private void spawnRandomEnemy() {
-        double x = 10 + Math.random() * (getAppWidth() - 70);
-        if (Math.random() < 0.65) spawn("fighter", x, -60);
-        else                      spawn("bomber",  x, -70);
+    private void startLevelSpawning(int level) {
+        switch (level) {
+            case 1: Levels.level1(); break;
+            case 2: Levels.level2(); break;
+            case 3: Levels.level3(); break;
+            case 4: Levels.level4(); break;
+        }
     }
 
     // ════════════════════════════════════════════════════════════════════
@@ -349,7 +351,7 @@ public class SpaceGameApp extends GameApplication {
         if (player != null && player.isActive())
             player.setPosition(getAppWidth() / 2.0 - 24, getAppHeight() - 60);
 
-        showLevelBanner(next, () -> startEnemySpawning());
+        showLevelBanner(next, () -> startLevelSpawning(next));
     }
 
     // ════════════════════════════════════════════════════════════════════
