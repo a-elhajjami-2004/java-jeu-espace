@@ -112,6 +112,10 @@ public class SpaceEntityFactory implements EntityFactory {
                 .build();
 
         e.setRotation(180);
+        
+        // Notifier qu'un ennemi a été créé
+        SpaceGameApp.enemySpawned();
+        
         return e;
     }
 
@@ -130,6 +134,10 @@ public class SpaceEntityFactory implements EntityFactory {
                 .build();
 
         e.setRotation(180);
+        
+        // Notifier qu'un ennemi a été créé
+        SpaceGameApp.enemySpawned();
+        
         return e;
     }
 

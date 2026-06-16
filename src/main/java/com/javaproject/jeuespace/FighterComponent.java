@@ -44,8 +44,9 @@ public class FighterComponent extends Component {
         if (entity.getX() < 0) { entity.setX(0); speedX = Math.abs(speedX); }
         if (entity.getRightX() > FXGL.getAppWidth()) { entity.setX(FXGL.getAppWidth() - entity.getWidth()); speedX = -Math.abs(speedX); }
 
-        // Sortie par le bas -> supprimer l'entité pour permettre la fin du niveau
+        // Sortie par le bas -> supprimer l'entité et notifier
         if (entity.getY() > FXGL.getAppHeight() + 10) {
+            SpaceGameApp.enemyGone();
             entity.removeFromWorld();
         }
 

@@ -31,9 +31,12 @@ public class SpaceGameApp extends GameApplication {
     private javafx.scene.shape.Rectangle hpInnerBar;
 
     private int killsInLevel  = 0;
-    private int killsRequired = 10;
+    private int enemiesSpawned = 0;  // Nombre total d'ennemis créés pour ce niveau
+    private int enemiesGone = 0;     // Nombre d'ennemis qui ont quitté l'écran ou été tués
     private com.almasb.fxgl.time.TimerAction spawnTimerAction;
     private boolean gameOver = false;
+    private boolean levelStarted = false;
+    private double levelTimer = 0;
 
     // ════════════════════════════════════════════════════════════════════
     //  SETTINGS
@@ -71,6 +74,10 @@ public class SpaceGameApp extends GameApplication {
         onKeyDown(KeyCode.SPACE, "Shoot Space", () -> firePlayerLaser());
         onKeyDown(KeyCode.F,     "Shoot F",     () -> firePlayerLaser());
 
+        // Contrôle manuel des niveaux
+        onKeyDown(KeyCode.N, "Next Level", () -> manualNextLevel());
+        onKeyDown(KeyCode.R, "Restart Level", () -> restartCurrentLevel());
+
         getInput().addAction(new com.almasb.fxgl.input.UserAction("Shoot Click") {
             @Override protected void onActionBegin() { firePlayerLaser(); }
         }, javafx.scene.input.MouseButton.PRIMARY);
@@ -93,6 +100,57 @@ public class SpaceGameApp extends GameApplication {
         SoundManager.playSound("laser.wav");
     }
 
+    private void manualNextLevel() {
+        if (gameOver) return;
+        
+        int next = geti("level") + 1;
+        if (next > 4) {
+            showMessage("Niveau maximum atteint !\nAppuyez sur R pour recommencer le niveau 4", () -> {});
+            return;
+        }
+        
+        // Passer au niveau suivant
+        Levels.stopCurrentLevel();
+        set("level", next);
+        killsInLevel = 0;
+        enemiesSpawned = 0;
+        enemiesGone = 0;
+        
+        // Nettoyer l'écran
+        getGameWorld().getEntitiesByType(EntityType.ENEMY, EntityType.PLAYER_PROJECTILE, EntityType.ENEMY_PROJECTILE)
+                .forEach(e -> { if (e.isActive()) e.removeFromWorld(); });
+        
+        // Repositionner le joueur
+        if (player != null && player.isActive())
+            player.setPosition(getAppWidth() / 2.0 - 24, getAppHeight() - 60);
+        
+        showLevelBanner(next, () -> Levels.startLevel(next));
+    }
+    
+    private void restartCurrentLevel() {
+        if (gameOver) return;
+        
+        int currentLevel = geti("level");
+        
+        // Redémarrer le niveau actuel
+        Levels.stopCurrentLevel();
+        killsInLevel = 0;
+        enemiesSpawned = 0;
+        enemiesGone = 0;
+        
+        // Nettoyer l'écran
+        getGameWorld().getEntitiesByType(EntityType.ENEMY, EntityType.PLAYER_PROJECTILE, EntityType.ENEMY_PROJECTILE)
+                .forEach(e -> { if (e.isActive()) e.removeFromWorld(); });
+        
+        // Repositionner le joueur et restaurer sa vie
+        if (player != null && player.isActive()) {
+            player.setPosition(getAppWidth() / 2.0 - 24, getAppHeight() - 60);
+            set("hp", 8); // Restaurer la vie complète
+        }
+        
+        showLevelBanner(currentLevel, () -> Levels.startLevel(currentLevel));
+    }
+
     // ════════════════════════════════════════════════════════════════════
     //  GAME VARS
     // ════════════════════════════════════════════════════════════════════
@@ -111,6 +169,10 @@ public class SpaceGameApp extends GameApplication {
     @Override
     protected void initGame() {
         gameOver = false;
+        levelStarted = false;
+        levelTimer = 0;
+        enemiesSpawned = 0;
+        enemiesGone = 0;
         getGameWorld().addEntityFactory(new SpaceEntityFactory());
 
         initBackground();
@@ -119,34 +181,40 @@ public class SpaceGameApp extends GameApplication {
 
         SoundManager.loopMusic("background_music.mp3");
 
-        killsInLevel  = 0;
-        killsRequired = killsForLevel(selectedLevel);
+        killsInLevel = 0;
 
         showLevelBanner(selectedLevel, () -> startLevelSpawning(selectedLevel));
+    }
+
+    // ════════════════════════════════════════════════════════════════════
+    //  GESTION DES ENNEMIS
+    // ════════════════════════════════════════════════════════════════════
+
+    public static void enemySpawned() {
+        // Méthode statique appelée quand un ennemi est créé
+        SpaceGameApp app = (SpaceGameApp) getApp();
+        app.enemiesSpawned++;
+    }
+
+    public static void enemyGone() {
+        // Méthode statique appelée quand un ennemi quitte l'écran ou est tué
+        SpaceGameApp app = (SpaceGameApp) getApp();
+        app.enemiesGone++;
     }
 
     // ════════════════════════════════════════════════════════════════════
     //  SPAWN ENNEMIS
     // ════════════════════════════════════════════════════════════════════
 
-    private int killsForLevel(int level) {
-        switch (level) {
-            case 1:  return 3;  // 3 fighters
-            case 2:  return 4;  // 2 fighters + 2 bombers
-            case 3:  return 6;  // 3 fighters + 3 bombers
-            case 4:  return 10; // 4 fighters + 4 bombers + 2 fighters finaux
-            default: return 5;
-        }
+    private void startLevelSpawning(int level) {
+        levelStarted = true;
+        levelTimer = 0;
+        
+        // Utiliser le nouveau système de vagues continues
+        Levels.startLevel(level);
     }
 
-    private void startLevelSpawning(int level) {
-        switch (level) {
-            case 1: Levels.level1(); break;
-            case 2: Levels.level2(); break;
-            case 3: Levels.level3(); break;
-            case 4: Levels.level4(); break;
-        }
-    }
+
 
     // ════════════════════════════════════════════════════════════════════
     //  BANNIÈRE DE NIVEAU
@@ -168,10 +236,10 @@ public class SpaceGameApp extends GameApplication {
         bannerText.setTranslateY(getAppHeight() / 2.0 + 14);
         bannerText.setMouseTransparent(true);
 
-        Text subText = new Text("Objectif : " + killsForLevel(levelNum) + " ennemis à détruire");
-        subText.setFont(loadGameFont(16));
+        Text subText = new Text("Vagues infinies - N: Niveau suivant | R: Redémarrer");
+        subText.setFont(loadGameFont(14));
         subText.setFill(Color.web("#aaccff"));
-        subText.setTranslateX(getAppWidth() / 2.0 - 115);
+        subText.setTranslateX(getAppWidth() / 2.0 - 140);
         subText.setTranslateY(getAppHeight() / 2.0 + 34);
         subText.setMouseTransparent(true);
 
@@ -249,22 +317,19 @@ public class SpaceGameApp extends GameApplication {
 
     @Override
     protected void onUpdate(double tpf) {
+        // Incrémenter le timer du niveau
+        if (levelStarted) {
+            levelTimer += tpf;
+        }
+        
         // Vérifier si le niveau doit se terminer
         checkLevelCompletion();
     }
 
     private void checkLevelCompletion() {
-        if (gameOver) return;
-        
-        // Compter les ennemis restants sur l'écran
-        int enemiesLeft = getGameWorld().getEntitiesByType(EntityType.ENEMY).size();
-        
-        // Le niveau se termine si :
-        // 1. Le joueur a tué assez d'ennemis OU
-        // 2. Il n'y a plus d'ennemis sur l'écran (ils sont tous sortis ou ont été tués)
-        if (killsInLevel >= killsRequired || enemiesLeft == 0) {
-            nextLevel();
-        }
+        // Plus de fin automatique de niveau
+        // Le joueur contrôle maintenant le passage au niveau suivant avec la touche N
+        // ou peut redémarrer le niveau avec la touche R
     }
 
     // ════════════════════════════════════════════════════════════════════
@@ -288,6 +353,7 @@ public class SpaceGameApp extends GameApplication {
                 enemy.removeFromWorld();
                 inc("score", 100);
                 killsInLevel++;
+                enemyGone(); // Notifier qu'un ennemi a été éliminé
                 VisualEffects.explosion(pos.getX(), pos.getY());
                 VisualEffects.scorePopup("+100", pos);
                 // La vérification de fin de niveau se fait maintenant dans onUpdate()
@@ -310,6 +376,7 @@ public class SpaceGameApp extends GameApplication {
             if (!enemy.isActive() || !playerEnt.isActive() || gameOver) return;
             Point2D pos = enemy.getCenter();
             enemy.removeFromWorld();
+            enemyGone(); // Notifier qu'un ennemi a été éliminé
             inc("hp", -2);
             VisualEffects.explosion(pos.getX(), pos.getY());
             VisualEffects.playerHit(hpBar);
@@ -333,6 +400,7 @@ public class SpaceGameApp extends GameApplication {
     private void triggerGameOver() {
         if (gameOver) return;
         gameOver = true;
+        Levels.stopCurrentLevel(); // Arrêter les vagues
         if (spawnTimerAction != null) spawnTimerAction.expire();
         if (player != null && player.isActive())
             VisualEffects.explosion(player.getCenter().getX(), player.getCenter().getY());
@@ -358,25 +426,7 @@ public class SpaceGameApp extends GameApplication {
         Duration.seconds(0.5));
     }
 
-    private void nextLevel() {
-        if (gameOver) return;
-        if (spawnTimerAction != null) spawnTimerAction.expire();
 
-        int next = geti("level") + 1;
-        if (next > 4) { triggerVictory(); return; }
-
-        set("level", next);
-        killsInLevel  = 0;
-        killsRequired = killsForLevel(next);
-
-        getGameWorld().getEntitiesByType(EntityType.ENEMY, EntityType.PLAYER_PROJECTILE, EntityType.ENEMY_PROJECTILE)
-                .forEach(e -> { if (e.isActive()) e.removeFromWorld(); });
-
-        if (player != null && player.isActive())
-            player.setPosition(getAppWidth() / 2.0 - 24, getAppHeight() - 60);
-
-        showLevelBanner(next, () -> startLevelSpawning(next));
-    }
 
     // ════════════════════════════════════════════════════════════════════
     //  HUD
@@ -437,16 +487,22 @@ public class SpaceGameApp extends GameApplication {
         levelText.setEffect(new Glow(0.6));
         levelText.textProperty().bind(getip("level").asString("LVL: %d"));
 
-        Text killsText = new Text("KILLS: 0/" + killsRequired);
+        Text killsText = new Text("VAGUE: 1/10");
         killsText.setFont(loadGameFont(18));
         killsText.setFill(Color.web("#ff9966"));
-        killsText.setTranslateX(getAppWidth() / 2.0 - 45); killsText.setTranslateY(28);
+        killsText.setTranslateX(getAppWidth() / 2.0 - 55); killsText.setTranslateY(28);
         killsText.setEffect(new Glow(0.4));
         getGameTimer().runAtInterval(() ->
-            killsText.setText("KILLS: " + killsInLevel + "/" + killsRequired),
+            killsText.setText("VAGUE: " + Levels.getCurrentWave() + "/" + Levels.getMaxWaves()),
         Duration.seconds(0.1));
 
-        hud.getChildren().addAll(bg, hpLabel, hpOuter, hpInnerBar, scoreText, levelText, killsText);
+        Text controlsText = new Text("N: Niveau suivant | R: Redémarrer");
+        controlsText.setFont(loadGameFont(12));
+        controlsText.setFill(Color.web("#aaccff"));
+        controlsText.setTranslateX(10); controlsText.setTranslateY(getAppHeight() - 10);
+        controlsText.setEffect(new Glow(0.3));
+
+        hud.getChildren().addAll(bg, hpLabel, hpOuter, hpInnerBar, scoreText, levelText, killsText, controlsText);
         addUINode(hud);
     }
 
